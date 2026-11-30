@@ -10,6 +10,11 @@ Compat.main_inventory_indices = is_21
     and { defines.inventory.chest, defines.inventory.crafter_input, defines.inventory.crafter_output }
     or  { defines.inventory.chest, defines.inventory.furnace_source, defines.inventory.furnace_result,
           defines.inventory.assembling_machine_input, defines.inventory.assembling_machine_output }
+function Compat.product_probability(product)
+    local shared = product.shared_probability
+    return (product.probability or product.independent_probability or 1)
+        * (shared and (shared.max - shared.min) or 1)
+end
 local function proto_of(e)
     return (e.type == 'entity-ghost') and e.ghost_prototype or e.prototype
 end

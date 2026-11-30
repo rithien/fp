@@ -241,7 +241,7 @@ function Util.process_crafter(set, entity, invert, emissions_per_second)
         local extra_count_fraction = product.extra_count_fraction or 0
         local max_amount = product.amount_max or product.amount
         local min_amount = product.amount_min or product.amount
-        local expected_amount = (product.probability or 1) * 0.5 * (max_amount + min_amount) + extra_count_fraction
+        local expected_amount = Compat.product_probability(product) * 0.5 * (max_amount + min_amount) + extra_count_fraction
         local productivity_base_complement = math.min(expected_amount, product.ignored_by_productivity or 0)
         local productivity_base = expected_amount - productivity_base_complement
         local amount = (productivity_base_complement + productivity_base * productivity) / recipe_duration
@@ -462,7 +462,7 @@ function Util.process_mining_drill(set, entity, invert)
             else
                 product_per_second = ((product.amount_max + product.amount_min) / 2) * resource_multiplier
             end
-            local adjusted_product_per_second = product_per_second * (product.probability or 1)
+            local adjusted_product_per_second = product_per_second * Compat.product_probability(product)
             Util.add_rate(set, 'output', product.type, product.name, 'normal',
                 adjusted_product_per_second, invert, entity.name, product.temperature)
         end
