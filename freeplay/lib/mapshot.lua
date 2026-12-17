@@ -8,6 +8,13 @@ local JPG_QUALITY = 75
 local TILES_PER_STEP = 1
 local STEP_TICKS = 5
 local STEP_TOKEN = 'mapshot.step'
+local INDEX_HEAD = [[<html><head><meta charset="utf-8"><title>Mapshot</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./leaflet-1.9.4.css"><script src="./leaflet-1.9.4.js"></script><script src="./leaflet.tilelayer.fallback-1.0.4.js"></script><script>const MAPSHOT_CONFIG=]]
+local INDEX_TAIL = [[;</script></head><body><div id="content" style="height:100%">Loading...</div><script src="./viewer-2fc3099b.js"></script></body></html>]]
+function Mapshot.index_html(dir, info)
+    local config = helpers.table_to_json({ encoded_path = dir .. '/', info = info })
+    config = config:gsub('<', '\\u003c')
+    return INDEX_HEAD .. config .. INDEX_TAIL
+end
 local function has_entities(surface, force, area)
     return surface.count_entities_filtered({ area = area, force = force, limit = 1 }) > 0
 end
@@ -142,14 +149,16 @@ function Mapshot.start(player)
     end
     local seed = game.default_map_gen_settings.seed
     local dir = string.format('d-%d-%d', seed, game.tick)
-    helpers.write_file('mapshot/' .. dir .. '/mapshot.json', helpers.table_to_json({
+    local metadata = {
         unique_id = dir,
         tick = game.tick,
         ticks_played = game.ticks_played,
         seed = seed,
         surfaces = { info },
         game_version = script.active_mods.base,
-    }), false, player.index)
+    }
+    helpers.write_file('mapshot/' .. dir .. '/mapshot.json', helpers.table_to_json(metadata), false, player.index)
+    helpers.write_file('mapshot/index.html', Mapshot.index_html(dir, metadata), false, player.index)
     storage.mapshot = {
         player_index = player.index,
         surface_index = surface.index,
