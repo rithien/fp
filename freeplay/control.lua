@@ -90,6 +90,7 @@ _G.FpModules = {
     compat = require 'lib.compat',
     rate_calc_calc = require 'lib.rate_calc.calc',
     mapshot = require 'lib.mapshot',
+    mapshot_page = require 'lib.mapshot.page',
 }
 Event.on_init(
     function()

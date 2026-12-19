@@ -1,3 +1,4 @@
+local Page = require 'lib.mapshot.page'
 local Task = require 'lib.task'
 local Token = require 'lib.token'
 local Mapshot = {}
@@ -8,13 +9,6 @@ local JPG_QUALITY = 75
 local TILES_PER_STEP = 1
 local STEP_TICKS = 5
 local STEP_TOKEN = 'mapshot.step'
-local INDEX_HEAD = [[<html><head><meta charset="utf-8"><title>Mapshot</title><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="./leaflet-1.9.4.css"><script src="./leaflet-1.9.4.js"></script><script src="./leaflet.tilelayer.fallback-1.0.4.js"></script><script>const MAPSHOT_CONFIG=]]
-local INDEX_TAIL = [[;</script></head><body><div id="content" style="height:100%">Loading...</div><script src="./viewer-2fc3099b.js"></script></body></html>]]
-function Mapshot.index_html(dir, info)
-    local config = helpers.table_to_json({ encoded_path = dir .. '/', info = info })
-    config = config:gsub('<', '\\u003c')
-    return INDEX_HEAD .. config .. INDEX_TAIL
-end
 local function has_entities(surface, force, area)
     return surface.count_entities_filtered({ area = area, force = force, limit = 1 }) > 0
 end
@@ -35,18 +29,12 @@ function Mapshot.plan(surface, force)
     local area = { { min_x, min_y }, { max_x, max_y } }
     local stations = {}
     for _, stop in ipairs(surface.find_entities_filtered({ area = area, type = 'train-stop' })) do
-        stations[#stations + 1] = { backer_name = stop.backer_name, bounding_box = stop.bounding_box }
+        stations[#stations + 1] = { name = stop.backer_name, position = stop.position }
     end
     local tags = {}
     for _, tag in ipairs(force.find_chart_tags(surface, area)) do
-        tags[#tags + 1] = {
-            force_name = force.name,
-            force_index = force.index,
-            icon = tag.icon,
-            tag_number = tag.tag_number,
-            position = tag.position,
-            text = tag.text,
-        }
+        local name = tag.text ~= '' and tag.text or (tag.icon and tag.icon.name) or '?'
+        tags[#tags + 1] = { name = name, position = tag.position }
     end
     local players = {}
     for _, p in pairs(game.players) do
@@ -69,19 +57,11 @@ function Mapshot.plan(surface, force)
         zoom_max = zoom_max + 1
     end
     zoom_max = zoom_max - 1
-    local owner = surface.planet or surface.platform
     return {
-        surface_name = surface.name,
-        surface_idx = surface.index,
-        surface_localised_name = owner and owner.name or surface.name,
-        is_planet = surface.planet ~= nil,
-        is_space_platform = surface.platform ~= nil,
         file_prefix = 's' .. surface.index .. 'zoom_',
         tile_size = TILE_MAX,
-        render_size = RESOLUTION,
         world_min = { x = min_x, y = min_y },
         world_max = { x = max_x, y = max_y },
-        zoom_min = 0,
         zoom_max = zoom_max,
         players = players,
         stations = stations,
@@ -147,18 +127,9 @@ function Mapshot.start(player)
         player.print({ 'fp-admin.mapshot-empty' })
         return
     end
-    local seed = game.default_map_gen_settings.seed
-    local dir = string.format('d-%d-%d', seed, game.tick)
-    local metadata = {
-        unique_id = dir,
-        tick = game.tick,
-        ticks_played = game.ticks_played,
-        seed = seed,
-        surfaces = { info },
-        game_version = script.active_mods.base,
-    }
-    helpers.write_file('mapshot/' .. dir .. '/mapshot.json', helpers.table_to_json(metadata), false, player.index)
-    helpers.write_file('mapshot/index.html', Mapshot.index_html(dir, metadata), false, player.index)
+    local dir = string.format('d-%d-%d', game.default_map_gen_settings.seed, game.tick)
+    helpers.write_file('mapshot/' .. dir .. '/index.html', Page.map(info), false, player.index)
+    helpers.write_file('mapshot/index.html', Page.redirect(dir), false, player.index)
     storage.mapshot = {
         player_index = player.index,
         surface_index = surface.index,
