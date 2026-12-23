@@ -91,6 +91,7 @@ _G.FpModules = {
     rate_calc_calc = require 'lib.rate_calc.calc',
     mapshot = require 'lib.mapshot',
     mapshot_page = require 'lib.mapshot.page',
+    chunk_jobs = require 'lib.chunk_jobs',
 }
 Event.on_init(
     function()

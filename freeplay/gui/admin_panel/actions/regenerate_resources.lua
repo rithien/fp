@@ -2,6 +2,7 @@ local AdminPanel = require 'gui.admin_panel'
 local ChunkJobs = require 'lib.chunk_jobs'
 local DebugLog = require 'lib.debug_log'
 local SIZE = ChunkJobs.CHUNK_SIZE
+local REGEN_BATCH = 8
 local function yields_fluid(prototype)
     local mp = prototype and prototype.mineable_properties
     if not (mp and mp.products) then
@@ -19,48 +20,72 @@ local function should_regenerate(prototype)
         and prototype.autoplace_specification ~= nil
         and not yields_fluid(prototype)
 end
+local class, names
+local function classify()
+    if class then return class, names end
+    class, names = {}, {}
+    for name, prototype in pairs(prototypes.get_entity_filtered({ { filter = 'type', type = 'resource' } })) do
+        if prototype.infinite_resource then
+            class[name] = 'infinite'
+        elseif should_regenerate(prototype) then
+            class[name] = 'regen'
+            names[#names + 1] = name
+        elseif yields_fluid(prototype) then
+            class[name] = 'fluid'
+        else
+            class[name] = 'none'
+        end
+    end
+    return class, names
+end
+local function bump(stats, key, n)
+    stats[key] = (stats[key] or 0) + (n or 1)
+end
 ChunkJobs.register('regenerate_resources',
     function(surface, _force, cx, cy, stats)
+        if stats.error then return end
+        local classes, regen_names = classify()
         local area = { { cx * SIZE, cy * SIZE }, { cx * SIZE + SIZE, cy * SIZE + SIZE } }
         for _, e in pairs(surface.find_entities_filtered({ type = 'resource', area = area })) do
             if e.valid then
-                local proto = e.prototype
-                if proto.infinite_resource then
+                local c = classes[e.name]
+                if c == 'infinite' then
                     e.amount = e.initial_amount                 
-                    if stats then stats.reset = stats.reset + 1 end
-                elseif should_regenerate(proto) then
+                    bump(stats, 'reset')
+                elseif c == 'regen' then
                     e.destroy()                                 
-                    if stats then stats.destroyed = stats.destroyed + 1 end
-                elseif yields_fluid(proto) then
-                    if stats then stats.skipped_fluid = stats.skipped_fluid + 1 end          
+                    bump(stats, 'destroyed')
+                elseif c == 'fluid' then
+                    bump(stats, 'skipped_fluid')                
                 else
-                    if stats then stats.skipped_no_autoplace = stats.skipped_no_autoplace + 1 end 
+                    bump(stats, 'skipped_no_autoplace')         
                 end
             end
         end
-    end,
-    function(surface, force, player, job)
-        local solid_finite = {}
-        for resource, prototype in pairs(prototypes.get_entity_filtered({ { filter = 'type', type = 'resource' } })) do
-            if should_regenerate(prototype) then
-                solid_finite[#solid_finite + 1] = resource
+        if #regen_names > 0 then
+            local ok, err = pcall(function() surface.regenerate_entity(regen_names, { { cx, cy } }) end)
+            if not ok then
+                stats.error = tostring(err)
+                log('[regenerate_resources] ' .. surface.name .. ': regenerate_entity BŁĄD, przerywam kasowanie: ' .. stats.error)
             end
         end
-        local ok, err = pcall(function() surface.regenerate_entity(solid_finite) end)
-        local stats = job and job.extra
-        DebugLog.log('[regenerate_resources] %s: reset_infinite=%d destroyed_solid=%d skipped_fluid=%d skipped_no_autoplace=%d → regenerate(%s) %d prototypów: %s',
-            surface.name,
-            stats and stats.reset or -1,
-            stats and stats.destroyed or -1,
-            stats and stats.skipped_fluid or -1,
-            stats and stats.skipped_no_autoplace or -1,
-            ok and 'OK' or ('BŁĄD: ' .. tostring(err)),
-            #solid_finite,
-            #solid_finite > 0 and table.concat(solid_finite, ', ') or '(brak)')
-        if DebugLog.is_enabled() then 
-            DebugLog.log('[regenerate_resources] %s: resource entities PO regenerate = %d',
-                surface.name, surface.count_entities_filtered({ type = 'resource' }))
+        if DebugLog.is_enabled() then
+            bump(stats, 'after', surface.count_entities_filtered({ type = 'resource', area = area }))
         end
+    end,
+    function(surface, force, player, job)
+        local stats = job.extra or {}
+        local _, regen_names = classify()
+        DebugLog.log('[regenerate_resources] %s: reset_infinite=%d destroyed_solid=%d skipped_fluid=%d skipped_no_autoplace=%d resources_after=%d → regenerate(%s) %d prototypów: %s',
+            surface.name,
+            stats.reset or 0,
+            stats.destroyed or 0,
+            stats.skipped_fluid or 0,
+            stats.skipped_no_autoplace or 0,
+            stats.after or 0,
+            stats.error and ('BŁĄD: ' .. stats.error) or 'OK',
+            #regen_names,
+            #regen_names > 0 and table.concat(regen_names, ', ') or '(brak)')
         local queued = ChunkJobs.enqueue(player, 'regenerate_resources_drills',
             { extra = { drills = 0 }, surface = surface, force = force })
         if not queued then
@@ -69,7 +94,8 @@ ChunkJobs.register('regenerate_resources',
                 player.print({ 'fp-admin.regenerate-resources-result', surface.name })
             end
         end
-    end
+    end,
+    nil, REGEN_BATCH
 )
 ChunkJobs.register('regenerate_resources_drills',
     function(surface, _force, cx, cy, stats)
@@ -98,9 +124,7 @@ AdminPanel.register_action({
     sprite_fallback = 'item/iron-ore',
     caption_short = { 'fp-admin.regenerate-resources-short' },
     on_click = function(player)
-        local queued, total = ChunkJobs.enqueue(player, 'regenerate_resources', {
-            extra = { reset = 0, destroyed = 0, skipped_fluid = 0, skipped_no_autoplace = 0 },
-        })
+        local queued, total = ChunkJobs.enqueue(player, 'regenerate_resources', { extra = {} })
         if not queued then
             player.print({ 'fp-admin.regenerate-resources-busy' })
         else

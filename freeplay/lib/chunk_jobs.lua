@@ -6,10 +6,12 @@ ChunkJobs.BATCH = BATCH_CHUNKS
 local processors = {}
 local finalizers = {}
 local filters = {}
-function ChunkJobs.register(kind, process_fn, finalize_fn, filter_fn)
+local batches = {}
+function ChunkJobs.register(kind, process_fn, finalize_fn, filter_fn, batch)
     processors[kind] = process_fn
     finalizers[kind] = finalize_fn
     filters[kind] = filter_fn
+    batches[kind] = batch
 end
 local function ensure_init()
     if not storage.chunk_jobs then storage.chunk_jobs = {} end
@@ -89,7 +91,8 @@ local function on_tick()
     local positions = job.positions
     local filter = filters[job.kind]
     local scanned = 0
-    while job.cursor <= job.total and scanned < BATCH_CHUNKS do
+    local batch = batches[job.kind] or BATCH_CHUNKS
+    while job.cursor <= job.total and scanned < batch do
         local pos = positions[job.cursor]
         if pos then
             local include = true
