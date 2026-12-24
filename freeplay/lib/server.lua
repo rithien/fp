@@ -4,22 +4,12 @@ local tostring = tostring
 local raw_print = print
 local Public = {}
 local data_set_handlers = {}
-local discord_tag = '[DISCORD]'
-local discord_raw_tag = '[DISCORD-RAW]'
-local discord_bold_tag = '[DISCORD-BOLD]'
-local discord_admin_tag = '[DISCORD-ADMIN]'
-local discord_admin_raw_tag = '[DISCORD-ADMIN-RAW]'
-local discord_embed_tag = '[DISCORD-EMBED]'
-local discord_embed_raw_tag = '[DISCORD-EMBED-RAW]'
-local discord_embed_parsed_tag = '[DISCORD-EMBED-PARSED]'
-local discord_admin_embed_tag = '[DISCORD-ADMIN-EMBED]'
 local discord_admin_embed_raw_tag = '[DISCORD-ADMIN-EMBED-RAW]'
 local discord_antigrief_bold_tag = '[DISCORD-ANTIGRIEF-BOLD]'
 local discord_antigrief_embed_tag = '[DISCORD-ANTIGRIEF-EMBED]'
 local discord_antigrief_embed_parsed_tag = '[DISCORD-ANTIGRIEF-EMBED-PARSED]'
 local data_set_tag = '[DATA-SET]'
 local data_get_tag = '[DATA-GET]'
-local data_get_and_print_tag = '[DATA-GET-AND-PRINT]'
 local antigrief_tag = '[ANTIGRIEF-LOG]'
 local jail_tag = '[JAIL]'
 local unjail_tag = '[UNJAIL]'
@@ -44,42 +34,6 @@ local function output_data(primary, secondary)
 end
 local function output_localised(tag, message)
     localised_print({ '', tag, message })
-end
-function Public.to_discord(message, locale)
-    if locale then output_localised(discord_tag, message) else output_data(discord_tag .. message) end
-end
-function Public.to_discord_raw(message, locale)
-    if locale then output_localised(discord_raw_tag, message) else output_data(discord_raw_tag .. message) end
-end
-function Public.to_discord_bold(message, locale)
-    if locale then output_localised(discord_bold_tag, message) else output_data(discord_bold_tag .. message) end
-end
-function Public.to_admin(message, locale)
-    if locale then output_localised(discord_admin_tag, message) else output_data(discord_admin_tag .. message) end
-end
-function Public.to_admin_raw(message, locale)
-    if locale then output_localised(discord_admin_raw_tag, message) else output_data(discord_admin_raw_tag .. message) end
-end
-function Public.to_discord_embed(message, locale)
-    if locale then output_localised(discord_embed_tag, message) else output_data(discord_embed_tag .. message) end
-end
-function Public.to_discord_embed_raw(message, locale)
-    if locale then output_localised(discord_embed_raw_tag, message) else output_data(discord_embed_raw_tag .. message) end
-end
-function Public.to_discord_embed_parsed(message)
-    if type(message) ~= 'table' then
-        return error('to_discord_embed_parsed - message must be a table', 2)
-    end
-    if not message.title then
-        return error('to_discord_embed_parsed - message must have a title', 2)
-    end
-    if not message.description then
-        return error('to_discord_embed_parsed - message must have a description', 2)
-    end
-    output_data(discord_embed_parsed_tag .. helpers.table_to_json(message))
-end
-function Public.to_admin_embed(message, locale)
-    if locale then output_localised(discord_admin_embed_tag, message) else output_data(discord_admin_embed_tag .. message) end
 end
 function Public.to_admin_embed_raw(message, locale)
     if locale then output_localised(discord_admin_embed_raw_tag, message) else output_data(discord_admin_embed_raw_tag .. message) end
@@ -114,12 +68,6 @@ local function send_try_get_data(data_set, key, callback_token)
     data_set = single_escape(data_set)
     key = single_escape(key)
     output_data(concat { data_get_tag, callback_token, ' {', 'data_set:"', data_set, '",key:"', key, '"}' })
-end
-local function send_try_get_data_and_print(data_set, key, to_print, callback_token)
-    data_set = single_escape(data_set)
-    key = single_escape(key)
-    to_print = single_escape(to_print)
-    output_data(concat { data_get_and_print_tag, callback_token, ' {', 'data_set:"', data_set, '",key:"', key, '",to_print:"', to_print, '"}' })
 end
 local function log_antigrief_data(category, action, severity, player_name)
     DebugLog.log('[antigrief.log] emit category=%s severity=%s player=%s action=%s',
@@ -194,10 +142,6 @@ end
 function Public.try_get_data(data_set, key, callback_token)
     validate_arguments(data_set, key, callback_token)
     send_try_get_data(data_set, key, callback_token)
-end
-function Public.try_get_data_and_print(data_set, key, to_print, callback_token)
-    validate_arguments(data_set, key, callback_token)
-    send_try_get_data_and_print(data_set, key, to_print, callback_token)
 end
 local function data_set_changed(data)
     local handlers = data_set_handlers[data.data_set]

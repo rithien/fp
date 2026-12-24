@@ -73,36 +73,29 @@ local function on_player_built_tile(event)
     str = str .. Core.surface_label(surface)
     Server.log_antigrief_data('landfill', str, nil, player.name)
 end
+local reply_commands = { r = true, reply = true }
+local whisper_commands = { w = true, whisper = true }
+local function whisper_text(command, parameters)
+    if reply_commands[command] then
+        return ' replied: "' .. parameters .. '"'
+    end
+    if whisper_commands[command] then
+        local name, message = match(parameters, '(%S+)%s+(.*)')
+        return name and ' whispered: "' .. name .. ' ' .. message .. '"'
+    end
+end
 local function on_console_command(event)
     bind_storage() 
     if not event.player_index then
         return
     end
-    local valid_commands =
-    {
-        ['r'] = true,
-        ['whisper'] = true
-    }
-    if not valid_commands[event.command] then
+    local chat_message = whisper_text(event.command, event.parameters)
+    if not chat_message then
         return
     end
     local player = game.get_player(event.player_index)
     if not player or not player.valid then return end 
     if is_logging_muted_for(player) then return end
-    local parameters = event.parameters
-    local name, message = parameters:match('(%a+)%s(.*)')
-    if not message and event.command == 'whisper' then
-        return
-    end
-    local chat_message
-    if event.command == 'r' then
-        chat_message = ' replied: "' .. parameters .. '"'
-    else
-        chat_message = ' whispered: "' .. name .. ' ' .. message .. '"'
-    end
-    if chat_message:len() == 0 then
-        return
-    end
     local t = abs(floor((game.tick) / 60))
     local formatted = FancyTime.short_fancy_time(t)
     local str = '[' .. formatted .. '] '
@@ -529,6 +522,7 @@ Logging.on_player_joined_game = on_player_joined_game
 Logging.on_player_built_tile = on_player_built_tile
 Logging.on_built_entity = on_built_entity
 Logging.on_console_command = on_console_command
+Logging.whisper_text = whisper_text
 Logging.on_console_chat = on_console_chat
 Logging.on_player_cancelled_crafting = on_player_cancelled_crafting
 Logging.apply_default_permission_tweaks = apply_default_permission_tweaks

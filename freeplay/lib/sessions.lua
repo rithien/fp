@@ -219,15 +219,6 @@ function Public.try_ul_data(player_name)
     storage.sessions_upload_inflight[player_name] = game.tick
     try_get_data(session_data_set, player_name, try_upload_data_token)
 end
-function Public.exists(player_name)
-    return storage.sessions and storage.sessions[player_name] ~= nil
-end
-function Public.get_session_table()
-    return storage.sessions
-end
-function Public.get_trusted_table()
-    return storage.trusted
-end
 function Public.get_trusted_player(player)
     if not storage.trusted then return false end
     if not (player and player.valid) then return false end
@@ -286,10 +277,6 @@ function Public.apply_remote_untrust(player_name)
     storage.trusted_remote[player_name] = nil
     notify_trust_refreshed(player_name)
     return true
-end
-function Public.get_session_player(player)
-    if not storage.sessions then return false end
-    return player and player.valid and storage.sessions[player.name] or false
 end
 function Public.get_remaining_trust_ticks(player)
     if not (player and player.valid) then return 0 end

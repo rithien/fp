@@ -92,12 +92,8 @@ local function combat_recreate(event)
         log_admin_override(attacker, format(AUDIT.override_combat, victim.name, get_owner_name(victim)))
         return true
     end
-    local snapshot = EntityProtection.capture_entity_state(victim)
-    if snapshot then
-        snapshot.health = nil
-        snapshot.main_contents = nil
-        snapshot.modules = nil
-    end
+    local snapshot = EntityProtection.capture_entity_state(victim, true)
+    if snapshot then snapshot.health = nil end
     EntityProtection.restore_entity(snapshot, attacker.name)
     if trusted then
         log_player_action(attacker, 'destroy',

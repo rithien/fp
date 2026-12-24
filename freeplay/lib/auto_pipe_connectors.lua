@@ -1,7 +1,7 @@
 local Event = require 'lib.event'
 local Config = require 'lib.config'
 local DebugLog = require 'lib.debug_log'
-local Compat = require 'lib.compat'  
+local Compat = require 'lib.compat'
 local de = defines.events
 local TOGGLE_ID = 'auto_pipe_connectors'
 local LOOKUP_CODE_VERSION = 2

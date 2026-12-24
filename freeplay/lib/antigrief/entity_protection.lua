@@ -8,7 +8,6 @@ local Core = require 'lib.antigrief.core'
 local AdminPresence = require 'lib.antigrief.admin_presence'
 local ActionLog = require 'lib.antigrief.action_log'
 local LeaveReport = require 'lib.leave_report'
-local Compat =require 'lib.compat'  
 local AG = Constants.antigrief
 local AUDIT = Constants.audit
 local format = string.format
@@ -66,7 +65,9 @@ local function capture_ghost_state(ghost)
         direction = ghost.direction,
         force = ghost.force.name,
         last_user_name = ghost.last_user and ghost.last_user.valid and ghost.last_user.name or nil,
-        quality = ghost.quality and ghost.quality.name or nil,
+        quality = ghost.quality.name,
+        mirror = ghost.mirroring,
+        backer_name = ghost.backer_name,
     }
     local gtype = ghost.ghost_type
     if gtype == 'underground-belt' then
@@ -105,7 +106,9 @@ local function on_pre_ghost_deconstructed(event)
     if ghost.force.name ~= player.force.name then return end
     ActionLog.queue(player, 'ghost', ghost, ghost.ghost_name or ghost.name)
 end
-local main_inventory_indices = Compat.main_inventory_indices
+local main_inventory_indices = {
+    defines.inventory.chest, defines.inventory.crafter_input, defines.inventory.crafter_output,
+}
 local function plain_id(v)
     if type(v) == 'table' then return v.name end
     return v
@@ -207,11 +210,86 @@ local function apply_config_to_ghost(ghost, pending)
         end
     end
 end
+local function capture_items(entity)
+    local slots, sources, numbers = {}, {}, {}
+    for index = 1, entity.get_max_inventory_index() do
+        local inv = entity.get_inventory(index)
+        if inv and inv.valid and not inv.is_empty() then
+            for slot = 1, #inv do
+                local stack = inv[slot]
+                if stack.valid_for_read then
+                    slots[#slots + 1] = { index = index, slot = slot }
+                    sources[#sources + 1] = stack
+                    if stack.item_number then numbers[stack.item_number] = true end
+                end
+            end
+        end
+    end
+    if #slots == 0 then return nil end
+    local stacks = game.create_inventory(#slots)
+    for i, source in ipairs(sources) do stacks[i].set_stack(source) end
+    return { slots = slots, stacks = stacks, numbers = numbers }
+end
+local function discard_items(snapshot)
+    local items = snapshot.items
+    if items and items.stacks.valid then items.stacks.destroy() end
+    snapshot.items = nil
+end
+local function restore_items(recreated, items)
+    for i, s in ipairs(items.slots) do
+        pcall(function()
+            local stack = items.stacks[i]
+            if not stack.valid_for_read then return end 
+            local inv = recreated.get_inventory(s.index)
+            if not (inv and s.slot <= #inv and inv[s.slot].set_stack(stack)) then recreated.insert(stack) end
+        end)
+    end
+end
+local function capture_fluids(entity)
+    local fluids
+    for i = 1, entity.fluids_count do
+        local fluid = entity.get_fluid(i)
+        if fluid then
+            fluids = fluids or {}
+            fluids[i] = fluid
+        end
+    end
+    return fluids
+end
+local function restore_fluids(recreated, fluids)
+    for i, fluid in pairs(fluids) do
+        pcall(function()
+            repeat
+                local added = recreated.add_fluid(i, fluid)
+                fluid.amount = fluid.amount - added
+            until added < 1 or fluid.amount < 1
+        end)
+    end
+end
+local function capture_grid(grid)
+    local equipment = {}
+    for _, eq in pairs(grid.equipment) do
+        equipment[#equipment + 1] = {
+            name = eq.name, quality = eq.quality.name, position = eq.position, energy = eq.energy, shield = eq.shield,
+        }
+    end
+    return equipment
+end
+local function restore_grid(grid, equipment)
+    for _, eq in ipairs(equipment) do
+        pcall(function()
+            local put = grid.put({ name = eq.name, quality = eq.quality, position = eq.position })
+            put.energy = eq.energy
+            if eq.shield > 0 then put.shield = eq.shield end
+        end)
+    end
+end
 local function recreate_from_snapshot(pending)
     local surface = game.get_surface(pending.surface_index)
     if not (surface and surface.valid) then return nil end
     local existing = surface.find_entity(pending.name, pending.position)
     if existing and existing.valid and existing.unit_number ~= pending.unit_number then
+        discard_items(pending)
         return existing
     end
     local owner = pending.last_user_name and game.get_player(pending.last_user_name) or nil
@@ -220,6 +298,8 @@ local function recreate_from_snapshot(pending)
         position = pending.position,
         direction = pending.direction,
         type = pending.belt_side, 
+        quality = pending.quality,
+        mirror = pending.mirror,
         force = pending.force,
         player = owner,
         spill = false,
@@ -231,19 +311,12 @@ local function recreate_from_snapshot(pending)
     if pending.recipe_name then
         pcall(function() recreated.set_recipe(pending.recipe_name, pending.recipe_quality) end)
     end
-    if pending.modules then
-        local minv = recreated.get_module_inventory()
-        if minv and minv.valid then
-            for _, s in pairs(pending.modules) do
-                minv.insert({ name = s.name, count = s.count, quality = s.quality })
-            end
-        end
-    end
-    if pending.main_contents then
-        for _, item in pairs(pending.main_contents) do
-            pcall(function() recreated.insert(item) end)
-        end
-    end
+    if pending.backer_name then recreated.backer_name = pending.backer_name end
+    if pending.entity_label then recreated.entity_label = pending.entity_label end
+    if pending.grid and recreated.grid then restore_grid(recreated.grid, pending.grid) end
+    if pending.items then restore_items(recreated, pending.items) end
+    if pending.fluids then restore_fluids(recreated, pending.fluids) end
+    discard_items(pending)
     restore_config_extras(recreated, pending)
     return recreated
 end
@@ -268,6 +341,7 @@ function place_restore_ghost(surface, pending)
         direction = pending.direction,
         type = pending.belt_side, 
         quality = pending.quality,
+        mirror = pending.mirror,
         force = pending.force,
         player = owner,
         raise_built = false,
@@ -276,6 +350,7 @@ function place_restore_ghost(surface, pending)
     if pending.recipe_name then
         pcall(function() ghost.set_recipe(pending.recipe_name, pending.recipe_quality) end)
     end
+    if pending.backer_name then pcall(function() ghost.backer_name = pending.backer_name end) end
     apply_config_to_ghost(ghost, pending)
     if pending.insert_plan then pcall(function() ghost.insert_plan = pending.insert_plan end) end
     if pending.tags then pcall(function() ghost.tags = pending.tags end) end
@@ -326,6 +401,7 @@ recreate_retry_token = Token.register_named('antigrief.recreate_retry', function
             pending.surface_index, tostring(can_place), owner_name, blocked_by)
         Server.log_antigrief_data('mining_restore_failed', audit_msg, 'block', params.griefer or 'unknown')
     end
+    discard_items(pending)
     log('[Antigrief] ' .. audit_msg)
     notify_online_admins({ 'fp-antigrief.restore-failed-admin',
         pending.name, px .. ',' .. py, blocked_by, ghost and 'ghost placed (rebuild needed)' or 'entity LOST' })
@@ -336,24 +412,59 @@ local function restore_entity(snapshot, griefer_name)
     Task.set_timeout_in_ticks(AG.recreate_retry_ticks, recreate_retry_token,
         { pending = snapshot, attempts = 0, griefer = griefer_name })
 end
+local function note_player_items(player, items)
+    items.player_had = {}
+    for _, item in pairs(items.stacks.get_contents()) do
+        local id = { name = item.name, quality = item.quality }
+        items.player_had[#items.player_had + 1] = { id = id, count = player.get_item_count(id) }
+    end
+end
+local function take_back_items(player, items)
+    local inv = player.get_main_inventory()
+    for i = 1, inv and #inv or 0 do
+        local stack = inv[i]
+        if stack.valid_for_read and stack.item_number and items.numbers[stack.item_number] then stack.clear() end
+    end
+    for _, had in ipairs(items.player_had) do
+        local extra = player.get_item_count(had.id) - had.count
+        if extra > 0 then
+            player.remove_item({ name = had.id.name, quality = had.id.quality, count = extra })
+        end
+    end
+end
+local function drop_stale_snapshots(queue, tick)
+    for i = #queue, 1, -1 do
+        if queue[i].tick ~= tick then discard_items(table.remove(queue, i)) end
+    end
+end
+local function take_mine_snapshot(queue, entity, tick)
+    drop_stale_snapshots(queue, tick)
+    for i = #queue, 1, -1 do
+        local s = queue[i]
+        if s.unit_number == entity.unit_number and s.name == entity.name
+            and s.position.x == entity.position.x and s.position.y == entity.position.y then
+            return table.remove(queue, i)
+        end
+    end
+    return nil
+end
 local function on_player_mined_entity(event)
     local player = game.get_player(event.player_index)
     if not player or not player.valid then
         return
     end
+    local entity = event.entity
+    if not entity or not entity.valid then
+        return
+    end
     local queue = this.pending_mine_blocks and this.pending_mine_blocks[player.index]
-    if queue and queue.name then queue = { queue } end
-    local pending = queue and queue[1]
+    local pending = queue and take_mine_snapshot(queue, entity, event.tick)
+    if queue and #queue == 0 then this.pending_mine_blocks[player.index] = nil end
     if pending then
-        table.remove(queue, 1)
-        if #queue == 0 then
-            this.pending_mine_blocks[player.index] = nil
-        else
-            this.pending_mine_blocks[player.index] = queue
-        end
         if event.buffer and event.buffer.valid then
             event.buffer.clear()
         end
+        if pending.items then take_back_items(player, pending.items) end
         restore_entity(pending, player.name)
         LeaveReport.note_blocked(player, pending.name, pending.position, pending.surface_index)
         hard_block_action(player, 'mining',
@@ -361,10 +472,6 @@ local function on_player_mined_entity(event)
         return
     end
     if is_logging_muted_for(player) then return end
-    local entity = event.entity
-    if not entity or not entity.valid then
-        return
-    end
     if entity.force.name ~= player.force.name then
         return
     end
@@ -376,42 +483,16 @@ local function on_player_mined_entity(event)
     log_player_action(player, 'mining',
         format(AUDIT.mined_foreign, entity.name, get_owner_name(entity)), entity)
 end
-local function capture_main_contents(entity)
-    local out
-    local indices
-    local ok_max, max_index = pcall(function() return entity.get_max_inventory_index() end)
-    if ok_max and type(max_index) == 'number' and max_index > 0 then
-        indices = {}
-        for i = 1, max_index do indices[i] = i end
-    else
-        indices = main_inventory_indices
-    end
-    local ok_mod, module_index = pcall(function()
-        local minv = entity.get_module_inventory()
-        return minv and minv.valid and minv.index or nil
-    end)
-    if not ok_mod then module_index = nil end
-    local seen = {}
-    for _, idx in ipairs(indices) do
-        if not seen[idx] and idx ~= module_index then
-            seen[idx] = true
-            local inv = entity.get_inventory(idx)
-            if inv and inv.valid and not inv.is_empty() then
-                for _, item in pairs(inv.get_contents()) do
-                    out = out or {}
-                    out[#out + 1] = item
-                end
-            end
-        end
-    end
-    return out
-end
-local function capture_entity_state(entity)
+local function capture_entity_state(entity, without_items)
     if not entity or not entity.valid then return nil end
     local snapshot = {
         name = entity.name,
         position = { x = entity.position.x, y = entity.position.y },
         direction = entity.direction,
+        quality = entity.quality.name,
+        mirror = entity.mirroring,
+        backer_name = entity.backer_name,
+        entity_label = entity.entity_label,
         force = entity.force.name,
         last_user_name = entity.last_user and entity.last_user.valid and entity.last_user.name or nil,
         health = entity.health,
@@ -429,14 +510,9 @@ local function capture_entity_state(entity)
         snapshot.recipe_name = recipe.name
         snapshot.recipe_quality = quality and quality.name or nil
     end
-    local mok, minv = pcall(function() return entity.get_module_inventory() end)
-    if mok and minv and minv.valid and not minv.is_empty() then
-        snapshot.modules = minv.get_contents()
-    end
-    local cok, contents = pcall(capture_main_contents, entity)
-    if cok and contents then
-        snapshot.main_contents = contents
-    end
+    pcall(function() snapshot.fluids = capture_fluids(entity) end)
+    pcall(function() snapshot.grid = entity.grid and capture_grid(entity.grid) end)
+    if not without_items then pcall(function() snapshot.items = capture_items(entity) end) end
     pcall(capture_config_extras, entity, snapshot)
     return snapshot
 end
@@ -455,11 +531,12 @@ local function on_pre_player_mined_item(event)
             return
         end
         this.pending_mine_blocks = this.pending_mine_blocks or {}
-        local queue = this.pending_mine_blocks[player.index]
-        if queue and queue.name then queue = { queue } end 
-        if not queue then queue = {} end
+        local queue = this.pending_mine_blocks[player.index] or {}
+        drop_stale_snapshots(queue, event.tick)
         local snapshot = capture_entity_state(entity)
-        if snapshot then table.insert(queue, snapshot) end
+        snapshot.tick = event.tick
+        if snapshot.items then note_player_items(player, snapshot.items) end
+        queue[#queue + 1] = snapshot
         this.pending_mine_blocks[player.index] = queue
         return
     end
@@ -569,7 +646,9 @@ EntityProtection.place_restore_ghost = place_restore_ghost
 EntityProtection.capture_ghost_state = capture_ghost_state
 EntityProtection.notify_online_admins = notify_online_admins
 EntityProtection.on_player_mined_entity = on_player_mined_entity
-EntityProtection.capture_main_contents = capture_main_contents
+EntityProtection.take_mine_snapshot = take_mine_snapshot
+EntityProtection.note_player_items = note_player_items
+EntityProtection.take_back_items = take_back_items
 EntityProtection.capture_entity_state = capture_entity_state
 EntityProtection.on_pre_player_mined_item = on_pre_player_mined_item
 EntityProtection.on_marked_for_upgrade = on_marked_for_upgrade

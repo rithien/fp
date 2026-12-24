@@ -35,6 +35,13 @@ local ammo_names =
     ['railgun-ammo'] = true,
     ['tesla-ammo'] = true,
 }
+local function remove_weapon(holder, name)
+    local removed = 0
+    for quality in pairs(prototypes.quality) do
+        removed = removed + holder.remove_item({ name = name, count = 1000, quality = quality })
+    end
+    return removed
+end
 local function on_player_ammo_inventory_changed(event)
     local player = game.get_player(event.player_index)
     if not player or not player.valid then
@@ -49,7 +56,7 @@ local function on_player_ammo_inventory_changed(event)
     if this.enable_capsule_cursor_warning then
         for ammo_name in pairs(ammo_names) do
             if prototypes.item[ammo_name] then
-                local removed = player.remove_item({ name = ammo_name, count = 1000 })
+                local removed = remove_weapon(player, ammo_name)
                 if removed > 0 then
                     if ammo_name == 'atomic-bomb' then
                         action_warning('[Nuke]', format(AUDIT.nuke_equip, player.name),
@@ -153,8 +160,7 @@ local function on_player_cursor_stack_changed(event)
     end
     local name = item.name
     if this.enable_capsule_cursor_warning and ammo_names[name] then
-        local item_to_remove = player.remove_item({ name = name, count = 1000 })
-        if item_to_remove > 0 then
+        if remove_weapon(player, name) > 0 then
             action_warning('[Capsule]', format(AUDIT.capsule_equip, player.name, name),
                 { 'fp-antigrief.capsule', player.name, name })
             damage_player(player)
@@ -202,6 +208,7 @@ local function is_ammo_blocked_for(player, item_name)
     return this.enable_capsule_cursor_warning and true or false
 end
 Weapons.is_ammo_blocked_for = is_ammo_blocked_for
+Weapons.remove_weapon = remove_weapon
 Weapons.on_player_ammo_inventory_changed = on_player_ammo_inventory_changed
 Weapons.on_built_entity = on_built_entity
 Weapons.on_player_used_capsule = on_player_used_capsule

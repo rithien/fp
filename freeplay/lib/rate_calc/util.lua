@@ -1,5 +1,5 @@
 local DebugLog = require 'lib.debug_log'
-local Compat = require 'lib.compat'  
+local Compat = require 'lib.compat'
 local M = {}      
 local T = {}      
 local B = {}      
