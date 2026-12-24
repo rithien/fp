@@ -8,14 +8,26 @@ local SCAN_KIND = 'mapshot_scan'
 local SCAN_BATCH = 128
 local RESOLUTION = 1024 
 local TILE_MAX = 1024
-local TILE_MIN = 64
-local JPG_QUALITY = 75
+local SETTINGS = {
+    quality = { default = 75, min = 10, max = 100 },
+    detail = { default = 4, min = 2, max = 5 },
+}
 local STEP_TICKS = { 240, 60, 20, 10, 6 }
 local STEP_TOKEN = 'mapshot.step'
-local function new_scan()
-    local acc = { seen = {}, tiles = {} }
-    local size = TILE_MAX
-    while size >= TILE_MIN do
+function Mapshot.get_bounds(id) return SETTINGS[id].min, SETTINGS[id].max end
+function Mapshot.get_setting(id)
+    local stored = storage.mapshot_settings
+    return stored and stored[id] or SETTINGS[id].default
+end
+function Mapshot.set_setting(id, value)
+    local min, max = Mapshot.get_bounds(id)
+    storage.mapshot_settings = storage.mapshot_settings or {}
+    storage.mapshot_settings[id] = math.max(min, math.min(max, math.floor(value + 0.5)))
+end
+local function new_scan(surface, detail, shot)
+    local acc = { surface_index = surface.index, seen = {}, tiles = {}, shot = shot }
+    local size, tile_min = TILE_MAX, RESOLUTION / 2 ^ detail
+    while size >= tile_min do
         acc.tiles[#acc.tiles + 1] = {}
         size = size / 2
     end
@@ -33,7 +45,7 @@ local function scan_chunk(surface, force, cx, cy, acc)
         local key = level .. ':' .. tx .. ':' .. ty
         if not acc.seen[key] then
             acc.seen[key] = true
-            list[#list + 1] = { level - 1, tx, ty }
+            list[#list + 1] = { level - 1, tx, ty, acc.surface_index }
         end
         size = size / 2
     end
@@ -62,6 +74,7 @@ local function finish_scan(surface, force, acc)
         for _, tile in ipairs(list) do tiles[#tiles + 1] = tile end
     end
     return {
+        name = surface.platform and surface.platform.name or surface.name,
         file_prefix = 's' .. surface.index .. 'zoom_',
         tile_size = TILE_MAX,
         world_min = { x = min_x, y = min_y },
@@ -73,11 +86,11 @@ local function finish_scan(surface, force, acc)
     }, tiles
 end
 function Mapshot.plan(surface, force)
-    local acc = new_scan()
+    local acc = new_scan(surface, Mapshot.get_setting('detail'))
     for chunk in surface.get_chunks() do scan_chunk(surface, force, chunk.x, chunk.y, acc) end
     return finish_scan(surface, force, acc)
 end
-local function shoot(player, surface, dir, tile)
+local function shoot(player, surface, dir, tile, quality)
     local zoom, x, y = tile[1], tile[2], tile[3]
     local size = TILE_MAX / 2 ^ zoom
     game.take_screenshot({
@@ -89,7 +102,7 @@ local function shoot(player, surface, dir, tile)
         path = string.format('mapshot/%s/s%dzoom_%d/tile_%d_%d.jpg', dir, surface.index, zoom, x, y),
         show_gui = false,
         show_entity_info = true,
-        quality = JPG_QUALITY,
+        quality = quality,
         daytime = 0,
         water_tick = 0,
         hide_clouds = true,
@@ -107,8 +120,7 @@ Token.register_named(STEP_TOKEN, function()
     local job = storage.mapshot
     if not job then return end
     local player = game.get_player(job.player_index)
-    local surface = game.surfaces[job.surface_index]
-    if not (player and player.connected and surface) then
+    if not (player and player.connected) then
         storage.mapshot = nil
         return
     end
@@ -118,31 +130,49 @@ Token.register_named(STEP_TOKEN, function()
         player.print({ 'fp-admin.mapshot-done', job.dir })
         return
     end
-    shoot(player, surface, job.dir, tile)
+    local surface = game.get_surface(tile[4])
+    if surface then shoot(player, surface, job.dir, tile, job.quality) end
     job.cursor = job.cursor + 1
     schedule_step(job, step_ticks(tile))
 end)
-local function rendering()
-    return storage.mapshot and storage.mapshot.next_tick >= game.tick
+local function busy()
+    if storage.mapshot and storage.mapshot.next_tick >= game.tick then return true end
+    for _, job in ipairs(storage.chunk_jobs or {}) do
+        if job.kind == SCAN_KIND then return true end
+    end
+    return false
+end
+local function scan_next(player, force, shot)
+    while #shot.surfaces > 0 do
+        local surface = game.get_surface(table.remove(shot.surfaces, 1))
+        if surface then
+            return (ChunkJobs.enqueue(player, SCAN_KIND,
+                { surface = surface, force = force, extra = new_scan(surface, shot.detail, shot) }))
+        end
+    end
+    return false
 end
 ChunkJobs.register(SCAN_KIND, scan_chunk, function(surface, force, player, job)
     if not (player and player.connected) then return end
-    if rendering() then
-        player.print({ 'fp-admin.mapshot-busy' })
-        return
+    local shot = job.extra.shot
+    local info, surface_tiles = finish_scan(surface, force, job.extra)
+    if info then
+        shot.infos[#shot.infos + 1] = info
+        for _, tile in ipairs(surface_tiles) do shot.tiles[#shot.tiles + 1] = tile end
     end
-    local info, tiles = finish_scan(surface, force, job.extra)
-    if not info then
+    if scan_next(player, force, shot) then return end
+    local tiles = shot.tiles
+    if #tiles == 0 then
         player.print({ 'fp-admin.mapshot-empty' })
         return
     end
     local dir = string.format('d-%d-%d', game.default_map_gen_settings.seed, game.tick)
-    helpers.write_file('mapshot/' .. dir .. '/index.html', Page.map(info), false, player.index)
+    helpers.write_file('mapshot/' .. dir .. '/index.html', Page.map(shot.infos), false, player.index)
     helpers.write_file('mapshot/index.html', Page.redirect(dir), false, player.index)
     storage.mapshot = {
         player_index = player.index,
-        surface_index = surface.index,
         dir = dir,
+        quality = shot.quality,
         tiles = tiles,
         cursor = 1,
     }
@@ -152,15 +182,21 @@ ChunkJobs.register(SCAN_KIND, scan_chunk, function(surface, force, player, job)
     player.print({ 'fp-admin.mapshot-started', #tiles, math.ceil(ticks / 3600) })
 end, nil, SCAN_BATCH)
 function Mapshot.start(player)
-    local queued, total = false, 0
-    if not rendering() then
-        queued, total = ChunkJobs.enqueue(player, SCAN_KIND,
-            { surface = player.surface, force = player.force, extra = new_scan() })
-    end
-    if not queued then
+    if busy() then
         player.print({ 'fp-admin.mapshot-busy' })
         return
     end
-    player.print({ 'fp-admin.mapshot-scanning', total })
+    local surfaces = { player.surface.index }
+    for _, surface in pairs(game.surfaces) do
+        if surface.index ~= surfaces[1] then surfaces[#surfaces + 1] = surface.index end
+    end
+    player.print({ 'fp-admin.mapshot-scanning', #surfaces })
+    scan_next(player, player.force, {
+        quality = Mapshot.get_setting('quality'),
+        detail = Mapshot.get_setting('detail'),
+        surfaces = surfaces,
+        infos = {},
+        tiles = {},
+    })
 end
 return Mapshot
