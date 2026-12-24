@@ -1,13 +1,10 @@
 local Event = require 'lib.event'
-local Manager = require 'lib.manager'
-local Jail = require 'lib.jail'
 local Core = require 'lib.antigrief.core'
 local EntityProtection = require 'lib.antigrief.entity_protection'
 local GuiProtection = require 'lib.antigrief.gui_protection'
 local Combat = require 'lib.antigrief.combat'
 local Weapons = require 'lib.antigrief.weapons'
 local Logging = require 'lib.antigrief.logging'
-local AdminPresence = require 'lib.antigrief.admin_presence'
 local ActionLog = require 'lib.antigrief.action_log'
 local de = defines.events
 local log_msg = Core.log_msg
@@ -21,7 +18,6 @@ end
 function Public.set_admin_temp_trust(value)
     this.admin_temp_trust = value and true or false
     log_msg('[Antigrief]', this.admin_temp_trust and 'admin-temp-trust enabled' or 'admin-temp-trust disabled')
-    AdminPresence.reevaluate()
 end
 function Public.set_capsule_bomb_threshold(value)
     this.capsule_bomb_threshold = value or 1500
@@ -94,10 +90,4 @@ Event.add(de.on_player_rotated_entity, EntityProtection.on_player_rotated_entity
 Event.add(de.on_player_flipped_entity, EntityProtection.on_player_flipped_entity)
 Event.add(de.on_player_fast_transferred, GuiProtection.on_player_fast_transferred)
 Event.add(de.on_player_driving_changed_state, Weapons.on_player_driving_changed_state)
-Event.add(de.on_player_joined_game, AdminPresence.on_player_joined_game)
-Event.add(de.on_player_left_game, AdminPresence.on_player_left_game)
-Event.add(de.on_player_promoted, AdminPresence.on_player_promoted)
-Event.add(de.on_player_demoted, AdminPresence.on_player_demoted)
-Event.add(Manager.events.on_manager_changed, AdminPresence.on_manager_changed)
-Jail.on_jail_state_changed(function() AdminPresence.reevaluate() end)
 return Public

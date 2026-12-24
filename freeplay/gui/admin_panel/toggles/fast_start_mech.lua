@@ -163,7 +163,7 @@ AdminPanel.register_toggle({
         else
             msg = { 'fp-admin.broadcast-toggle', { 'fp-admin.fast-start-mech-caption' }, state, AdminPanel.actor_name(player) }
         end
-        game.print(msg, { color = { r = 1, g = 1, b = 0 } })
+        AdminPanel.notify_actor(player, msg, { color = { r = 1, g = 1, b = 0 } })
     end,
 })
 Event.add(de.on_player_joined_game, function(event)

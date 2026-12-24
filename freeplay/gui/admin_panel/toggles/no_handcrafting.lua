@@ -24,7 +24,7 @@ AdminPanel.register_toggle({
     on_change = function(new_state, player)
         Config.set(TOGGLE_ID, new_state)
         apply(new_state)
-        game.print({ 'fp-admin.broadcast-toggle', { 'fp-admin.no-handcrafting-caption' },
+        AdminPanel.notify_actor(player, { 'fp-admin.broadcast-toggle', { 'fp-admin.no-handcrafting-caption' },
                      { new_state and 'fp-admin.on' or 'fp-admin.off' }, AdminPanel.actor_name(player) },
                    { color = { r = 1, g = 1, b = 0 } })
     end,

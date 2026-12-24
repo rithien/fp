@@ -101,4 +101,9 @@ function Gui.actor_name(player)
     end
     return { 'fp-admin.actor-rcon' }
 end
+function Gui.notify_actor(player, msg, print_settings)
+    if player and player.valid then
+        player.print(msg, print_settings)
+    end
+end
 return Gui

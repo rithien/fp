@@ -16,7 +16,7 @@ AdminPanel.register_dropdown({
         for _, c in ipairs(ChatMode.get_mode_choices()) do
             if c.key == key then label = c.caption; break end
         end
-        game.print({ 'fp-admin.broadcast-toggle', { 'fp-admin.chat-mode-caption' },
+        AdminPanel.notify_actor(player, { 'fp-admin.broadcast-toggle', { 'fp-admin.chat-mode-caption' },
                      label, player.name },
                    { color = { r = 1, g = 1, b = 0 } })
     end,

@@ -24,7 +24,6 @@ local function get_defaults()
         punish_cancel_craft = false,
         do_not_check_trusted = false,
         admin_temp_trust = true,
-        admin_temp_trust_announced = false,
         enable_autokick = false,
         enable_autoban = false,
         enable_jail = true,

@@ -7,7 +7,7 @@ AdminPanel.register_toggle({
     get_state = DebugLog.is_enabled,
     on_change = function(new_state, player)
         DebugLog.set_enabled(new_state)
-        game.print({ 'fp-admin.broadcast-toggle', { 'fp-admin.debug-log-caption' },
+        AdminPanel.notify_actor(player, { 'fp-admin.broadcast-toggle', { 'fp-admin.debug-log-caption' },
                      { new_state and 'fp-admin.on' or 'fp-admin.off' }, AdminPanel.actor_name(player) },
                    { color = { r = 1, g = 1, b = 0 } })
     end,

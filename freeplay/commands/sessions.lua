@@ -7,6 +7,10 @@ local function format_threshold(ticks)
     end
     return { 'fp-commands.threshold-minutes', math.floor(minutes) }
 end
+local function reply_caller(cmd, msg)
+    local p = cmd.player_index and game.get_player(cmd.player_index)
+    if p and p.valid then p.print(msg, { color = { r = 1, g = 1, b = 0 } }) end
+end
 Commands.new('sessionsthreshold', { 'fp-commands.sessionsthreshold-help' })
     :require_admin()
     :add_parameter('minutes', true, 'number')
@@ -20,7 +24,7 @@ Commands.new('sessionsthreshold', { 'fp-commands.sessionsthreshold-help' })
         end
         local msg = { 'fp-commands.sessionsthreshold-result',
             format_threshold(previous_ticks), format_threshold(new_ticks) }
-        game.print(msg, { color = { r = 1, g = 1, b = 0 } })
+        reply_caller(cmd, msg)
         log(msg)
     end)
 Commands.new('sessionslocalthreshold', { 'fp-commands.sessionslocalthreshold-help' })
@@ -36,7 +40,7 @@ Commands.new('sessionslocalthreshold', { 'fp-commands.sessionslocalthreshold-hel
         end
         local msg = { 'fp-commands.sessionslocalthreshold-result',
             format_threshold(previous_ticks), format_threshold(new_ticks) }
-        game.print(msg, { color = { r = 1, g = 1, b = 0 } })
+        reply_caller(cmd, msg)
         log(msg)
     end)
 Commands.new('sessionsstatus', { 'fp-commands.sessionsstatus-help' })

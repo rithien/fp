@@ -449,6 +449,7 @@ function Public.refresh_all_open_panels()
     end
 end
 Public.actor_name = Gui.actor_name
+Public.notify_actor = Gui.notify_actor
 function Public.get_toggles()
     return toggles
 end

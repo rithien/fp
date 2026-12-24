@@ -255,20 +255,20 @@ local function build_players_content(parent, viewer)
 end
 local function set_enforcement(new_state, player)
     Antigrief.set_enabled(new_state)
-    game.print({ 'fp-antigrief-panel.bc-enforcement',
+    Gui.notify_actor(player, { 'fp-antigrief-panel.bc-enforcement',
                  { new_state and 'fp-admin.on' or 'fp-admin.off' }, Gui.actor_name(player) },
                { color = { r = 1, g = 1, b = 0 } })
 end
 local function set_auto_action_jail(jail, player)
     Antigrief.set('punish_mode', jail and 'jail' or 'ban')
-    game.print({ 'fp-antigrief-panel.bc-auto-action',
+    Gui.notify_actor(player, { 'fp-antigrief-panel.bc-auto-action',
                  { jail and 'fp-antigrief-panel.auto-action-jail' or 'fp-antigrief-panel.auto-action-ban' },
                  Gui.actor_name(player) },
                { color = { r = 1, g = 1, b = 0 } })
 end
 local function set_admin_temp_trust(on, player)
     Antigrief.set_admin_temp_trust(on)
-    game.print({ 'fp-antigrief-panel.bc-admin-temp-trust',
+    Gui.notify_actor(player, { 'fp-antigrief-panel.bc-admin-temp-trust',
                  { on and 'fp-admin.on' or 'fp-admin.off' }, Gui.actor_name(player) },
                { color = { r = 1, g = 1, b = 0 } })
 end

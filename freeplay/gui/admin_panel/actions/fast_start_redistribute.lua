@@ -23,7 +23,7 @@ AdminPanel.register_action({
         end
         local count = force_give()
         if count > 0 then
-            game.print(
+            player.print(
                 { 'fp-admin.fast-start-redistribute-broadcast', active_caption, player.name, count },
                 { color = { r = 1, g = 1, b = 0 } }
             )

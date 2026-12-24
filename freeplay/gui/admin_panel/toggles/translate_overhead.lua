@@ -12,7 +12,7 @@ AdminPanel.register_toggle({
         for _, p in pairs(game.connected_players) do
             LocalesMenu.refresh(p)
         end
-        game.print({ 'fp-admin.broadcast-toggle', { 'fp-admin.translate-overhead-caption' },
+        AdminPanel.notify_actor(player, { 'fp-admin.broadcast-toggle', { 'fp-admin.translate-overhead-caption' },
                      { new_state and 'fp-admin.on' or 'fp-admin.off' }, AdminPanel.actor_name(player) },
                    { color = { r = 1, g = 1, b = 0 } })
     end,
