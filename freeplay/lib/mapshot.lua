@@ -167,7 +167,9 @@ ChunkJobs.register(SCAN_KIND, scan_chunk, function(surface, force, player, job)
         return
     end
     local dir = string.format('d-%d-%d', game.default_map_gen_settings.seed, game.tick)
-    helpers.write_file('mapshot/' .. dir .. '/index.html', Page.map(shot.infos), false, player.index)
+    for name, text in pairs(Page.files(shot.infos)) do
+        helpers.write_file('mapshot/' .. dir .. '/' .. name, text, false, player.index)
+    end
     helpers.write_file('mapshot/index.html', Page.redirect(dir), false, player.index)
     storage.mapshot = {
         player_index = player.index,

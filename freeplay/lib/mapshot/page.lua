@@ -1,12 +1,16 @@
-local HEAD = [==[<!DOCTYPE html>
+local HTML = [==[<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Mapshot</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="../leaflet.css">
-<style>html,body,#map{height:100%;margin:0;background:#111}.leaflet-control-layers-expanded{max-width:320px}</style>
+<link rel="stylesheet" href="map.css">
 </head><body><div id="map"></div>
 <script src="../leaflet.js"></script>
-<script>const SURFACES=]==]
-local TAIL = [==[;
+<script src="map.js"></script></body></html>
+]==]
+local CSS = [==[html,body,#map{height:100%;margin:0;background:#111}
+.leaflet-control-layers-expanded{max-width:320px}
+]==]
+local JS = [==[;
 if (!window.L) document.body.textContent = 'Leaflet not found: put leaflet.js, leaflet.css and images/ in the mapshot folder.';
 const at = p => L.latLng(-p.y, p.x);
 const plain = s => s.replace(/\[\/?(color|font)\b[^\]]*\]/g, '').replace(/\[[\w-]+=([^\]]+)\]/g, ' $1 ').trim() || s;
@@ -47,12 +51,14 @@ layers.forEach(layer => control.addBaseLayer(layer, label(layer.options.surface.
 map.on('baselayerchange', e => show(e.layer));
 layers[0].addTo(map);
 show(layers[0]);
-</script></body></html>
 ]==]
 local Page = {}
-function Page.map(infos)
-    local json = helpers.table_to_json(infos):gsub('<', '\\u003c')
-    return HEAD .. json .. TAIL
+function Page.files(infos)
+    return {
+        ['index.html'] = HTML,
+        ['map.css'] = CSS,
+        ['map.js'] = 'const SURFACES=' .. helpers.table_to_json(infos) .. JS,
+    }
 end
 function Page.redirect(dir)
     return '<!DOCTYPE html><meta http-equiv="refresh" content="0;url=' .. dir .. '/index.html">'
