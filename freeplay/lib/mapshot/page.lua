@@ -2,14 +2,15 @@ local HEAD = [==[<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Mapshot</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="../leaflet.css">
-<style>html,body,#map{height:100%;margin:0;background:#111}</style>
+<style>html,body,#map{height:100%;margin:0;background:#111}.leaflet-control-layers-expanded{max-width:320px}</style>
 </head><body><div id="map"></div>
 <script src="../leaflet.js"></script>
 <script>const SURFACES=]==]
 local TAIL = [==[;
 if (!window.L) document.body.textContent = 'Leaflet not found: put leaflet.js, leaflet.css and images/ in the mapshot folder.';
 const at = p => L.latLng(-p.y, p.x);
-const label = s => { const e = document.createElement('span'); e.textContent = s; return e; };
+const plain = s => s.replace(/\[\/?(color|font)\b[^\]]*\]/g, '').replace(/\[[\w-]+=([^\]]+)\]/g, ' $1 ').trim() || s;
+const label = s => { const e = document.createElement('span'); e.textContent = plain(s); return e; };
 const Tiles = L.GridLayer.extend({
   createTile(c, done) {
     const M = this.options.surface, size = M.tile_size, box = document.createElement('div');
@@ -41,7 +42,7 @@ const show = layer => {
   fill(stations, M.stations, () => '#fff');
   fill(tags, M.tags, () => '#fa0', { permanent: true });
 };
-const control = L.control.layers(null, { Players: players, Stations: stations, Tags: tags }, { collapsed: false }).addTo(map);
+const control = L.control.layers(null, { Players: players, Stations: stations, Tags: tags }).addTo(map);
 layers.forEach(layer => control.addBaseLayer(layer, label(layer.options.surface.name).innerHTML));
 map.on('baselayerchange', e => show(e.layer));
 layers[0].addTo(map);
